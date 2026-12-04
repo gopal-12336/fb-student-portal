@@ -1,1 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>GSPS Student & Parent Portal</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
 
+  <!-- Header -->
+  <header class="app-header">
+    <div class="brand-box">
+      <img id="headerLogo" src="" alt="GSPS" onerror="this.style.display='none'" />
+      <div>
+        <h1>Gyan Sagar Public School</h1>
+        <p>Student & Parent Portal</p>
+      </div>
+    </div>
+    <button id="logoutBtn" class="btn-outline hidden" onclick="logout()">Logout</button>
+  </header>
+
+  <!-- Loader -->
+  <div id="loader" class="loader hidden">Please wait...</div>
+
+  <!-- LOGIN SECTION -->
+  <main id="loginSection" class="container">
+    <div class="card login-card">
+      <div class="tab-switch">
+        <button id="stuTabBtn" class="active" onclick="switchLoginTab('student')">Student / Parent</button>
+        <button id="admTabBtn" onclick="switchLoginTab('admin')">Admin / Teacher</button>
+      </div>
+
+      <!-- Student Login Form -->
+      <form id="studentLoginForm" onsubmit="handleStudentLogin(event)">
+        <h2>Student Login</h2>
+        <p class="sub-text">Apne Scholar Number aur Password se login karein</p>
+        <label>Scholar Number</label>
+        <input type="text" id="scholarInput" placeholder="e.g. 101" required />
+        <label>Password</label>
+        <input type="password" id="stuPassInput" placeholder="Enter Password" required />
+        <button type="submit" class="btn-primary">Open Student Dashboard</button>
+      </form>
+
+      <!-- Admin Login Form -->
+      <form id="adminLoginForm" class="hidden" onsubmit="handleAdminLogin(event)">
+        <h2>Admin Panel Login</h2>
+        <p class="sub-text">Fee entry, marks aur notes upload karne ke liye</p>
+        <label>Admin Password</label>
+        <input type="password" id="admPassInput" placeholder="Enter Admin Password" required />
+        <button type="submit" class="btn-primary">Login as Admin</button>
+      </form>
+    </div>
+  </main>
+
+  <!-- STUDENT DASHBOARD -->
+  <section id="studentDashboard" class="container hidden">
+    <!-- Due Fee Alert Banner -->
+    <div id="feeAlertBanner" class="alert-banner hidden"></div>
+
+    <!-- Student Profile Card -->
+    <div class="card profile-card">
+      <div class="profile-top">
+        <div>
+          <h2 id="stuNameDisplay">Student Name</h2>
+          <p id="stuMetaDisplay">Class: -- | Roll No: -- | Scholar No: --</p>
+          <p id="stuFatherDisplay">Father's Name: --</p>
+        </div>
+        <span class="badge-active">Active Session</span>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <div class="nav-pills">
+      <button class="pill active" onclick="showStuSection('overview', this)">Overview & Chart</button>
+      <button class="pill" onclick="showStuSection('fees', this)">Fees & Receipts</button>
+      <button class="pill" onclick="showStuSection('marks', this)">Marksheet & Report Card</button>
+      <button class="pill" onclick="showStuSection('notes', this)">Notes & Notices</button>
+    </div>
+
+    <!-- 1. Overview & Performance Chart -->
+    <div id="sec-overview" class="stu-sec">
+      <div class="stats-grid">
+        <div class="stat-box">
+          <span>Total Fee</span>
+          <strong id="ovTotalFee">₹0</strong>
+        </div>
+        <div class="stat-box green">
+          <span>Paid Fee</span>
+          <strong id="ovPaidFee">₹0</strong>
+        </div>
+        <div class="stat-box red">
+          <span>Pending Due</span>
+          <strong id="ovDueFee">₹0</strong>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Academic Performance Chart</h3>
+        <p class="sub-text">Exam-wise overall percentage progress</p>
+        <canvas id="performanceChart" height="170"></canvas>
+      </div>
+    </div>
+
+    <!-- 2. Fees & Receipts Section -->
+    <div id="sec-fees" class="stu-sec hidden">
+      <div class="card">
+        <h3>Fee Payment History & Digital Receipts</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Receipt No</th>
+                <th>Date</th>
+                <th>Amount</th>
+                <th>Mode</th>
+                <th>Remarks</th>
+                <th>Receipt</th>
+              </tr>
+            </thead>
+            <tbody id="feeTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. Digital Marksheet & Report Card -->
+    <div id="sec-marks" class="stu-sec hidden">
+      <div class="card">
+        <div class="flex-between">
+          <h3>Digital Marksheet</h3>
+          <select id="examSelect" onchange="renderMarksheet()" style="width:auto;margin:0;"></select>
+        </div>
+
+        <div id="reportCardArea" class="report-card">
+          <div class="rc-header">
+            <h2>GYAN SAGAR PUBLIC SCHOOL</h2>
+            <p>Est. 2008 | Post Gulganj, Tehsil & Block Bijawar, Dist. Chhatarpur (M.P.) - 471301</p>
+            <p>Contact: 9179510666</p>
+            <h4>PROGRESS REPORT CARD</h4>
+          </div>
+          <div id="rcStudentInfo" class="rc-info"></div>
+          <table class="rc-table">
+            <thead>
+              <tr>
+                <th>Subject</th>
+                <th>Max Marks</th>
+                <th>Obtained</th>
+                <th>Grade</th>
+              </tr>
+            </thead>
+            <tbody id="rcMarksBody"></tbody>
+          </table>
+          <div id="rcSummary" class="rc-summary"></div>
+          <div class="rc-footer">
+            <span>Class Teacher Signature</span>
+            <span>Principal / Director Signature</span>
+          </div>
+        </div>
+        <button class="btn-primary" style="margin-top:14px;" onclick="window.print()">Print / Download PDF Report Card</button>
+      </div>
+    </div>
+
+    <!-- 4. Notes & Notices -->
+    <div id="sec-notes" class="stu-sec hidden">
+      <div class="card">
+        <h3>Class Study Notes & Homework</h3>
+        <div id="notesList" class="item-list"></div>
+      </div>
+      <div class="card">
+        <h3>Important School Notices</h3>
+        <div id="noticesList" class="item-list"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ADMIN PANEL -->
+  <section id="adminDashboard" class="container hidden">
+    <div class="nav-pills">
+      <button class="pill active" onclick="showAdmSection('adm-student', this)">+ Add Student</button>
+      <button class="pill" onclick="showAdmSection('adm-fee', this)">+ Fee Entry</button>
+      <button class="pill" onclick="showAdmSection('adm-marks', this)">+ Upload Marks</button>
+      <button class="pill" onclick="showAdmSection('adm-notes', this)">+ Notes & Notice</button>
+      <button class="pill" onclick="loadAllStudents(this)">All Students List</button>
+    </div>
+
+    <!-- Add Student -->
+    <div id="adm-student" class="adm-sec card">
+      <h3>Register New Student</h3>
+      <form onsubmit="submitAdminData(event, 'addStudent')">
+        <input name="scholarNo" placeholder="Scholar Number (Unique, e.g. 101)" required />
+        <input name="password" placeholder="Set Student Password" required />
+        <input name="name" placeholder="Student Full Name" required />
+        <input name="fatherName" placeholder="Father's Name" required />
+        <input name="studentClass" placeholder="Class (e.g. Nursery, 1st, 10th)" required />
+        <input name="rollNo" placeholder="Roll Number" required />
+        <input name="mobile" placeholder="Parent Mobile Number" required />
+        <input name="totalFee" type="number" placeholder="Total Annual Fee (₹)" required />
+        <input name="paidFee" type="number" placeholder="Initial Paid Fee (₹)" value="0" />
+        <button type="submit" class="btn-primary">Register Student</button>
+      </form>
+    </div>
+
+    <!-- Add Fee -->
+    <div id="adm-fee" class="adm-sec card hidden">
+      <h3>Collect Student Fee</h3>
+      <form onsubmit="submitAdminData(event, 'addFee')">
+        <input name="scholarNo" placeholder="Student Scholar Number" required />
+        <input name="amount" type="number" placeholder="Amount Paid (₹)" required />
+        <select name="mode">
+          <option value="Cash">Cash</option>
+          <option value="UPI / PhonePe / GPay">UPI / PhonePe / GPay</option>
+          <option value="Bank Transfer">Bank Transfer</option>
+        </select>
+        <input name="remarks" placeholder="Remarks (e.g. 1st Installment / Exam Fee)" />
+        <button type="submit" class="btn-primary">Submit Fee & Generate Receipt</button>
+      </form>
+    </div>
+
+    <!-- Add Marks -->
+    <div id="adm-marks" class="adm-sec card hidden">
+      <h3>Upload Exam Marks</h3>
+      <form onsubmit="submitAdminData(event, 'addMarks')">
+        <input name="scholarNo" placeholder="Student Scholar Number" required />
+        <select name="examName">
+          <option value="Quarterly Exam">Quarterly Exam</option>
+          <option value="Half-Yearly Exam">Half-Yearly Exam</option>
+          <option value="Pre-Board / Pre-Annual">Pre-Board / Pre-Annual</option>
+          <option value="Annual Exam">Annual Exam</option>
+        </select>
+        <input name="maxMarks" type="number" value="100" placeholder="Max Marks Per Subject (e.g. 100)" required />
+        <input name="hindi" type="number" placeholder="Hindi Marks" required />
+        <input name="english" type="number" placeholder="English Marks" required />
+        <input name="maths" type="number" placeholder="Mathematics Marks" required />
+        <input name="science" type="number" placeholder="Science / EVS Marks" required />
+        <input name="sst" type="number" placeholder="Social Science / GK Marks" required />
+        <input name="remark" placeholder="Teacher Remark (e.g. Excellent Progress)" />
+        <button type="submit" class="btn-primary">Save Marks</button>
+      </form>
+    </div>
+
+    <!-- Send Notes & Notice -->
+    <div id="adm-notes" class="adm-sec hidden">
+      <div class="card">
+        <h3>Send Study Notes / Homework</h3>
+        <form onsubmit="submitAdminData(event, 'addNote')">
+          <input name="studentClass" placeholder="Class (e.g. 10th or All)" required />
+          <input name="subject" placeholder="Subject (e.g. Maths)" required />
+          <input name="title" placeholder="Chapter / Topic Name" required />
+          <input name="link" placeholder="Google Drive / PDF Link" required />
+          <button type="submit" class="btn-primary">Send Notes to Class</button>
+        </form>
+      </div>
+      <div class="card">
+        <h3>Publish School Notice</h3>
+        <form onsubmit="submitAdminData(event, 'addNotice')">
+          <input name="targetClass" placeholder="Target Class (All or specific class)" value="All" required />
+          <input name="title" placeholder="Notice Heading" required />
+          <textarea name="message" rows="3" placeholder="Notice message likhein..." required></textarea>
+          <button type="submit" class="btn-primary">Publish Notice</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- All Students Directory -->
+    <div id="adm-list" class="adm-sec card hidden">
+      <h3>Registered Students & Fee Status</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Scholar No</th>
+              <th>Name</th>
+              <th>Class</th>
+              <th>Mobile</th>
+              <th>Total</th>
+              <th>Paid</th>
+              <th>Due</th>
+            </tr>
+          </thead>
+          <tbody id="allStudentsBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
