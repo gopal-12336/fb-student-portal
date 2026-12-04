@@ -2,8 +2,14 @@ let currentData = null;
 let chartInstance = null;
 
 window.addEventListener("DOMContentLoaded", () => {
-  if (typeof CONFIG !== "undefined" && CONFIG.SCHOOL_LOGO) {
-    document.getElementById("headerLogo").src = CONFIG.SCHOOL_LOGO;
+  if (typeof CONFIG !== "undefined") {
+    if (CONFIG.SCHOOL_LOGO) {
+      document.getElementById("headerLogo").src = CONFIG.SCHOOL_LOGO;
+      document.getElementById("rcLogo").src = CONFIG.SCHOOL_LOGO;
+    }
+    if (CONFIG.SCHOOL_BANNER) {
+      document.getElementById("schoolBannerImg").src = CONFIG.SCHOOL_BANNER;
+    }
   }
 });
 
@@ -68,11 +74,13 @@ function logout() {
   location.reload();
 }
 
-function showStuSection(id, btn) {
+function switchStuTab(id) {
   document.querySelectorAll(".stu-sec").forEach(el => el.classList.add("hidden"));
   document.getElementById("sec-" + id).classList.remove("hidden");
-  btn.parentElement.querySelectorAll(".pill").forEach(p => p.classList.remove("active"));
-  btn.classList.add("active");
+  document.querySelectorAll(".b-nav-item").forEach(b => b.classList.remove("active"));
+  const navBtn = document.getElementById("nav-" + id);
+  if (navBtn) navBtn.classList.add("active");
+  window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 function showAdmSection(id, btn) {
@@ -88,8 +96,9 @@ function renderStudentDashboard() {
   const paidFee = Number(s.Paid_Fee || 0);
   const dueFee = totalFee - paidFee;
 
+  document.getElementById("stuInitial").innerText = (s.Student_Name || "S").charAt(0).toUpperCase();
   document.getElementById("stuNameDisplay").innerText = s.Student_Name;
-  document.getElementById("stuMetaDisplay").innerText = `Class: ${s.Class} | Roll No: ${s.Roll_No} | Scholar No: ${s.Scholar_No}`;
+  document.getElementById("stuMetaDisplay").innerText = `Class: ${s.Class} • Roll No: ${s.Roll_No} • Scholar No: ${s.Scholar_No}`;
   document.getElementById("stuFatherDisplay").innerText = `Father's Name: ${s.Father_Name}`;
 
   document.getElementById("ovTotalFee").innerText = "₹" + totalFee;
@@ -98,7 +107,7 @@ function renderStudentDashboard() {
 
   const alertBanner = document.getElementById("feeAlertBanner");
   if (dueFee > 0) {
-    alertBanner.innerText = `Fee Reminder: Aapki ₹${dueFee} school fee pending hai. Kripya office me samay par jama karein.`;
+    document.getElementById("feeAlertMsg").innerText = `Pending School Fee: ₹${dueFee}`;
     alertBanner.classList.remove("hidden");
   } else {
     alertBanner.classList.add("hidden");
@@ -109,10 +118,70 @@ function renderStudentDashboard() {
   renderNotesAndNotices();
 }
 
+// Online Fee Modal Logic
+function openPayModal() {
+  const s = currentData.student;
+  const dueFee = Math.max(0, Number(s.Total_Fee || 0) - Number(s.Paid_Fee || 0));
+  document.getElementById("payAmountInput").value = dueFee > 0 ? dueFee : 1000;
+  document.getElementById("upiIdText").innerText = "School UPI ID: " + CONFIG.SCHOOL_UPI_ID;
+  updateUpiQr();
+  document.getElementById("payModal").classList.remove("hidden");
+}
+
+function closePayModal() {
+  document.getElementById("payModal").classList.add("hidden");
+}
+
+function updateUpiQr() {
+  const s = currentData.student;
+  const amt = document.getElementById("payAmountInput").value || 0;
+  const note = encodeURIComponent(`GSPS Fee Scholar ${s.Scholar_No}`);
+  const upiUrl = `upi://pay?pa=${CONFIG.SCHOOL_UPI_ID}&pn=${encodeURIComponent(CONFIG.SCHOOL_UPI_NAME)}&am=${amt}&cu=INR&tn=${note}`;
+  
+  document.getElementById("upiDeepLink").href = upiUrl;
+  document.getElementById("upiQrImg").src = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(upiUrl)}`;
+}
+
+async function submitOnlinePaymentProof(e) {
+  e.preventDefault();
+  const s = currentData.student;
+  const amount = document.getElementById("payAmountInput").value;
+  const utr = document.getElementById("utrInput").value;
+
+  const res = await apiCall({
+    action: "submitOnlineFee",
+    scholarNo: s.Scholar_No,
+    studentName: s.Student_Name,
+    studentClass: s.Class,
+    amount: amount,
+    utr: utr
+  });
+
+  alert(res.message);
+  if (res.status === "success") {
+    document.getElementById("utrInput").value = "";
+    closePayModal();
+  }
+}
+
 function renderFees() {
+  const reqBox = document.getElementById("pendingReqBox");
+  const reqList = document.getElementById("pendingReqList");
+  if (currentData.pendingRequests && currentData.pendingRequests.length) {
+    reqBox.classList.remove("hidden");
+    reqList.innerHTML = currentData.pendingRequests.map(r => `
+      <div class="note-item">
+        <div>
+          <strong>₹${r.Amount} (UTR: ${r.UTR_Number})</strong><br/>
+          <small>Date: ${r.Date} • Status: <b>${r.Status}</b></small>
+        </div>
+      </div>
+    `).join("");
+  }
+
   const tbody = document.getElementById("feeTableBody");
   if (!currentData.fees || !currentData.fees.length) {
-    tbody.innerHTML = `<tr><td colspan="6">Abhi tak koi fee receipt darj nahi hai.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="5">Abhi tak koi verified fee receipt nahi hai.</td></tr>`;
     return;
   }
   tbody.innerHTML = currentData.fees.map(f => `
@@ -121,8 +190,7 @@ function renderFees() {
       <td>${f.Date}</td>
       <td>₹${f.Amount_Paid}</td>
       <td>${f.Payment_Mode}</td>
-      <td>${f.Remarks || "-"}</td>
-      <td><button class="btn-sm" onclick="printReceipt('${f.Receipt_No}','${f.Date}','${f.Amount_Paid}','${f.Payment_Mode}','${f.Remarks || "School Fee"}')">Print</button></td>
+      <td><button class="btn-sm" onclick="printReceipt('${f.Receipt_No}','${f.Date}','${f.Amount_Paid}','${f.Payment_Mode}','${f.Remarks || "School Fee"}')">Slip</button></td>
     </tr>
   `).join("");
 }
@@ -153,7 +221,7 @@ function setupExamsAndChart() {
   const select = document.getElementById("examSelect");
   if (!marksList.length) {
     select.innerHTML = `<option>No Exam Data</option>`;
-    document.getElementById("rcMarksBody").innerHTML = `<tr><td colspan="4">Abhi koi exam marks upload nahi hue hain.</td></tr>`;
+    document.getElementById("rcMarksBody").innerHTML = `<tr><td colspan="4">Marks upload nahi hue hain.</td></tr>`;
     return;
   }
 
@@ -177,7 +245,7 @@ function setupExamsAndChart() {
         label: "Percentage (%)",
         data: percentages,
         backgroundColor: "#3D2314",
-        borderRadius: 6
+        borderRadius: 8
       }]
     },
     options: {
@@ -227,8 +295,8 @@ function renderMarksheet() {
     <span><b>Exam:</b> ${m.Exam_Name}</span>
   `;
   document.getElementById("rcSummary").innerHTML = `
-    <span>Grand Total: ${totalObt} / ${maxTotal}</span>
-    <span>Percentage: ${pct}% (Grade: ${getGrade(pct)})</span>
+    <span>Total: ${totalObt} / ${maxTotal}</span>
+    <span>Percentage: ${pct}% (${getGrade(pct)})</span>
     <span>Remark: ${m.Teacher_Remark || "Good"}</span>
   `;
 }
@@ -240,21 +308,25 @@ function renderNotesAndNotices() {
         <div class="note-item">
           <div>
             <strong>${n.Subject}: ${n.Title}</strong><br/>
-            <small style="color:#6b7280;">Date: ${n.Date} | Class: ${n.Class}</small>
+            <small style="color:#6b7280;">Date: ${n.Date} • Class: ${n.Class}</small>
           </div>
-          <a href="${n.Drive_Or_File_Link}" target="_blank">Open / Download</a>
+          <a href="${n.Drive_Or_File_Link}" target="_blank">Download</a>
         </div>`).join("")
-    : "<p class='sub-text'>Aapki class ke liye abhi koi notes upload nahi hain.</p>";
+    : "<p class='sub-text'>Aapki class ke liye abhi koi notes nahi hain.</p>";
 
-  const noticesDiv = document.getElementById("noticesList");
-  noticesDiv.innerHTML = (currentData.notices && currentData.notices.length)
+  const noticesHtml = (currentData.notices && currentData.notices.length)
     ? currentData.notices.map(nt => `
         <div class="note-item" style="display:block;">
           <strong>${nt.Title}</strong>
-          <p style="font-size:0.86rem;margin:5px 0;color:#374151;">${nt.Message}</p>
+          <p style="font-size:0.85rem;margin:5px 0;color:#374151;">${nt.Message}</p>
           <small style="color:#6b7280;">Date: ${nt.Date}</small>
         </div>`).join("")
-    : "<p class='sub-text'>Abhi koi naya notice nahi hai.</p>";
+    : "<p class='sub-text'>Koi naya notice nahi hai.</p>";
+
+  document.getElementById("noticesList").innerHTML = noticesHtml;
+  document.getElementById("homeNoticePreview").innerHTML = (currentData.notices && currentData.notices.length)
+    ? `<div class="note-item" style="display:block;"><strong>${currentData.notices[0].Title}</strong><p style="font-size:0.84rem;margin-top:4px;">${currentData.notices[0].Message}</p></div>`
+    : "<p class='sub-text'>Koi naya notice nahi hai.</p>";
 }
 
 async function submitAdminData(e, action) {
@@ -266,6 +338,38 @@ async function submitAdminData(e, action) {
   const res = await apiCall(payload);
   alert(res.message || "Saved!");
   if (res.status === "success") e.target.reset();
+}
+
+async function loadFeeRequests(btn) {
+  showAdmSection("adm-requests", btn);
+  const res = await apiCall({ action: "getFeeRequests" });
+  const tbody = document.getElementById("feeRequestsBody");
+  if (res.status === "success" && res.requests.length) {
+    tbody.innerHTML = res.requests.map(r => `
+      <tr>
+        <td>${r.Date}</td>
+        <td>${r.Student_Name} (${r.Scholar_No})</td>
+        <td>₹${r.Amount}</td>
+        <td>${r.UTR_Number}</td>
+        <td>
+          ${r.Status === "Approved"
+            ? `<span style="color:#059669;font-weight:700;">Approved</span>`
+            : `<button class="btn-sm" onclick="approveOnlineReq('${r.Request_ID}')">Verify & Approve</button>`}
+        </td>
+      </tr>
+    `).join("");
+  } else {
+    tbody.innerHTML = `<tr><td colspan="5">Koi online payment request nahi hai.</td></tr>`;
+  }
+}
+
+async function approveOnlineReq(reqId) {
+  if (!confirm("Kya aapne bank/UPI me payment check kar li hai?")) return;
+  const res = await apiCall({ action: "approveFeeRequest", requestId: reqId });
+  alert(res.message);
+  if (res.status === "success") {
+    loadFeeRequests(document.querySelector(".pill.active"));
+  }
 }
 
 async function loadAllStudents(btn) {
