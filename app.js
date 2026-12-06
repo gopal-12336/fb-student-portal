@@ -1,18 +1,6 @@
 let currentData = null;
 let chartInstance = null;
 
-window.addEventListener("DOMContentLoaded", () => {
-  if (typeof CONFIG !== "undefined") {
-    if (CONFIG.SCHOOL_LOGO) {
-      document.getElementById("headerLogo").src = CONFIG.SCHOOL_LOGO;
-      document.getElementById("rcLogo").src = CONFIG.SCHOOL_LOGO;
-    }
-    if (CONFIG.SCHOOL_BANNER) {
-      document.getElementById("schoolBannerImg").src = CONFIG.SCHOOL_BANNER;
-    }
-  }
-});
-
 function setLoading(state) {
   document.getElementById("loader").classList.toggle("hidden", !state);
 }
@@ -33,7 +21,7 @@ async function apiCall(payload) {
     });
     return await res.json();
   } catch (err) {
-    alert("Network Error: Google Apps Script connection check karein.");
+    alert("Network Error: Check API URL in config.js");
     return { status: "error" };
   } finally {
     setLoading(false);
@@ -53,7 +41,7 @@ async function handleStudentLogin(e) {
     document.getElementById("logoutBtn").classList.remove("hidden");
     renderStudentDashboard();
   } else {
-    alert(data.message || "Invalid Credentials");
+    alert(data.message);
   }
 }
 
@@ -66,7 +54,7 @@ async function handleAdminLogin(e) {
     document.getElementById("adminDashboard").classList.remove("hidden");
     document.getElementById("logoutBtn").classList.remove("hidden");
   } else {
-    alert(data.message || "Wrong Admin Password");
+    alert(data.message);
   }
 }
 
@@ -74,13 +62,11 @@ function logout() {
   location.reload();
 }
 
-function switchStuTab(id) {
+function showStuSection(id, btn) {
   document.querySelectorAll(".stu-sec").forEach(el => el.classList.add("hidden"));
   document.getElementById("sec-" + id).classList.remove("hidden");
-  document.querySelectorAll(".b-nav-item").forEach(b => b.classList.remove("active"));
-  const navBtn = document.getElementById("nav-" + id);
-  if (navBtn) navBtn.classList.add("active");
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  btn.parentElement.querySelectorAll(".pill").forEach(p => p.classList.remove("active"));
+  btn.classList.add("active");
 }
 
 function showAdmSection(id, btn) {
@@ -96,9 +82,8 @@ function renderStudentDashboard() {
   const paidFee = Number(s.Paid_Fee || 0);
   const dueFee = totalFee - paidFee;
 
-  document.getElementById("stuInitial").innerText = (s.Student_Name || "S").charAt(0).toUpperCase();
   document.getElementById("stuNameDisplay").innerText = s.Student_Name;
-  document.getElementById("stuMetaDisplay").innerText = `Class: ${s.Class} • Roll No: ${s.Roll_No} • Scholar No: ${s.Scholar_No}`;
+  document.getElementById("stuMetaDisplay").innerText = `Class: ${s.Class} | Roll No: ${s.Roll_No} | Scholar No: ${s.Scholar_No}`;
   document.getElementById("stuFatherDisplay").innerText = `Father's Name: ${s.Father_Name}`;
 
   document.getElementById("ovTotalFee").innerText = "₹" + totalFee;
@@ -107,7 +92,7 @@ function renderStudentDashboard() {
 
   const alertBanner = document.getElementById("feeAlertBanner");
   if (dueFee > 0) {
-    document.getElementById("feeAlertMsg").innerText = `Pending School Fee: ₹${dueFee}`;
+    alertBanner.innerText = `Fee Reminder: Aapki ₹${dueFee} school fee baki hai. Kripya samay par jama karein.`;
     alertBanner.classList.remove("hidden");
   } else {
     alertBanner.classList.add("hidden");
@@ -118,106 +103,42 @@ function renderStudentDashboard() {
   renderNotesAndNotices();
 }
 
-// Online Fee Modal Logic
-function openPayModal() {
-  const s = currentData.student;
-  const dueFee = Math.max(0, Number(s.Total_Fee || 0) - Number(s.Paid_Fee || 0));
-  document.getElementById("payAmountInput").value = dueFee > 0 ? dueFee : 1000;
-  document.getElementById("upiIdText").innerText = "School UPI ID: " + CONFIG.SCHOOL_UPI_ID;
-  updateUpiQr();
-  document.getElementById("payModal").classList.remove("hidden");
-}
-
-function closePayModal() {
-  document.getElementById("payModal").classList.add("hidden");
-}
-
-function updateUpiQr() {
-  const s = currentData.student;
-  const amt = document.getElementById("payAmountInput").value || 0;
-  const note = encodeURIComponent(`GSPS Fee Scholar ${s.Scholar_No}`);
-  const upiUrl = `upi://pay?pa=${CONFIG.SCHOOL_UPI_ID}&pn=${encodeURIComponent(CONFIG.SCHOOL_UPI_NAME)}&am=${amt}&cu=INR&tn=${note}`;
-  
-  document.getElementById("upiDeepLink").href = upiUrl;
-  document.getElementById("upiQrImg").src = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(upiUrl)}`;
-}
-
-async function submitOnlinePaymentProof(e) {
-  e.preventDefault();
-  const s = currentData.student;
-  const amount = document.getElementById("payAmountInput").value;
-  const utr = document.getElementById("utrInput").value;
-
-  const res = await apiCall({
-    action: "submitOnlineFee",
-    scholarNo: s.Scholar_No,
-    studentName: s.Student_Name,
-    studentClass: s.Class,
-    amount: amount,
-    utr: utr
-  });
-
-  alert(res.message);
-  if (res.status === "success") {
-    document.getElementById("utrInput").value = "";
-    closePayModal();
-  }
-}
-
 function renderFees() {
-  const reqBox = document.getElementById("pendingReqBox");
-  const reqList = document.getElementById("pendingReqList");
-  if (currentData.pendingRequests && currentData.pendingRequests.length) {
-    reqBox.classList.remove("hidden");
-    reqList.innerHTML = currentData.pendingRequests.map(r => `
-      <div class="note-item">
-        <div>
-          <strong>₹${r.Amount} (UTR: ${r.UTR_Number})</strong><br/>
-          <small>Date: ${r.Date} • Status: <b>${r.Status}</b></small>
-        </div>
-      </div>
-    `).join("");
-  }
-
   const tbody = document.getElementById("feeTableBody");
-  if (!currentData.fees || !currentData.fees.length) {
-    tbody.innerHTML = `<tr><td colspan="5">Abhi tak koi verified fee receipt nahi hai.</td></tr>`;
+  if (!currentData.fees.length) {
+    tbody.innerHTML = `<tr><td colspan="5">Abhi tak koi fee receipt nahi hai.</td></tr>`;
     return;
   }
   tbody.innerHTML = currentData.fees.map(f => `
     <tr>
-      <td><strong>${f.Receipt_No}</strong></td>
+      <td>${f.Receipt_No}</td>
       <td>${f.Date}</td>
       <td>₹${f.Amount_Paid}</td>
       <td>${f.Payment_Mode}</td>
-      <td><button class="btn-sm" onclick="printReceipt('${f.Receipt_No}','${f.Date}','${f.Amount_Paid}','${f.Payment_Mode}','${f.Remarks || "School Fee"}')">Slip</button></td>
+      <td><button onclick="printReceipt('${f.Receipt_No}','${f.Date}','${f.Amount_Paid}','${f.Payment_Mode}')">Receipt</button></td>
     </tr>
   `).join("");
 }
 
-function printReceipt(recNo, date, amt, mode, remarks) {
+function printReceipt(recNo, date, amt, mode) {
   const s = currentData.student;
-  const win = window.open("", "", "width=550,height=550");
+  const win = window.open("", "", "width=500,height=500");
   win.document.write(`
-    <div style="font-family:sans-serif;border:2px solid #3D2314;padding:22px;max-width:500px;margin:auto;">
-      <h2 style="text-align:center;margin:0;color:#3D2314;">GYAN SAGAR PUBLIC SCHOOL</h2>
-      <p style="text-align:center;font-size:12px;margin:4px 0;">Post Gulganj, Tehsil & Block Bijawar, Dist. Chhatarpur (M.P.) - 471301</p>
-      <p style="text-align:center;font-size:12px;margin:0;">Phone: 9179510666 | OFFICIAL FEE RECEIPT</p><hr style="margin:12px 0;"/>
-      <p><b>Receipt No:</b> ${recNo} <span style="float:right;"><b>Date:</b> ${date}</span></p>
-      <p><b>Student Name:</b> ${s.Student_Name}</p>
-      <p><b>Father's Name:</b> ${s.Father_Name}</p>
-      <p><b>Class:</b> ${s.Class} &nbsp;&nbsp;|&nbsp;&nbsp; <b>Scholar No:</b> ${s.Scholar_No}</p>
-      <p><b>Amount Paid:</b> ₹${amt}/-</p>
-      <p><b>Payment Mode:</b> ${mode}</p>
-      <p><b>Remarks:</b> ${remarks}</p><br/><br/>
-      <p style="text-align:right;font-weight:bold;">Authorized Signatory (GSPS)</p>
+    <div style="font-family:sans-serif;border:2px solid #000;padding:20px;">
+      <h2 style="text-align:center;margin:0;">GYAN SAGAR PUBLIC SCHOOL</h2>
+      <p style="text-align:center;font-size:12px;">Gulganj, Chhatarpur (M.P.) | Fee Receipt</p><hr/>
+      <p><b>Receipt No:</b> ${recNo} &nbsp;&nbsp; <b>Date:</b> ${date}</p>
+      <p><b>Student:</b> ${s.Student_Name} (Class: ${s.Class})</p>
+      <p><b>Scholar No:</b> ${s.Scholar_No}</p>
+      <p><b>Amount Paid:</b> ₹${amt} (${mode})</p><br/>
+      <p style="text-align:right;">Authorized Signatory</p>
     </div>
   `);
   win.print();
 }
 
 function setupExamsAndChart() {
-  const marksList = currentData.marks || [];
+  const marksList = currentData.marks;
   const select = document.getElementById("examSelect");
   if (!marksList.length) {
     select.innerHTML = `<option>No Exam Data</option>`;
@@ -228,6 +149,7 @@ function setupExamsAndChart() {
   select.innerHTML = marksList.map((m, idx) => `<option value="${idx}">${m.Exam_Name}</option>`).join("");
   renderMarksheet();
 
+  // Performance Chart
   const labels = marksList.map(m => m.Exam_Name);
   const percentages = marksList.map(m => {
     const maxTotal = Number(m.Max_Marks_Per_Sub || 100) * 5;
@@ -242,16 +164,13 @@ function setupExamsAndChart() {
     data: {
       labels: labels,
       datasets: [{
-        label: "Percentage (%)",
+        label: "Overall Percentage (%)",
         data: percentages,
         backgroundColor: "#3D2314",
-        borderRadius: 8
+        borderRadius: 6
       }]
     },
-    options: {
-      responsive: true,
-      scales: { y: { beginAtZero: true, max: 100 } }
-    }
+    options: { scales: { y: { beginAtZero: true, max: 100 } } }
   });
 }
 
@@ -275,58 +194,48 @@ function renderMarksheet() {
     { name: "Hindi", marks: Number(m.Hindi) },
     { name: "English", marks: Number(m.English) },
     { name: "Mathematics", marks: Number(m.Maths) },
-    { name: "Science / EVS", marks: Number(m.Science) },
-    { name: "Social Science / GK", marks: Number(m.Social_Science) }
+    { name: "Science", marks: Number(m.Science) },
+    { name: "Social Science", marks: Number(m.Social_Science) }
   ];
 
   let totalObt = 0;
   document.getElementById("rcMarksBody").innerHTML = subjects.map(sub => {
     totalObt += sub.marks;
     const g = getGrade((sub.marks / maxSub) * 100);
-    return `<tr><td>${sub.name}</td><td>${maxSub}</td><td>${sub.marks}</td><td><strong>${g}</strong></td></tr>`;
+    return `<tr><td>${sub.name}</td><td>${maxSub}</td><td>${sub.marks}</td><td>${g}</td></tr>`;
   }).join("");
 
   const maxTotal = maxSub * 5;
   const pct = ((totalObt / maxTotal) * 100).toFixed(2);
   document.getElementById("rcStudentInfo").innerHTML = `
-    <span><b>Student:</b> ${s.Student_Name}</span>
-    <span><b>Father:</b> ${s.Father_Name}</span>
-    <span><b>Class:</b> ${s.Class} (Roll: ${s.Roll_No})</span>
+    <span><b>Name:</b> ${s.Student_Name}</span>
+    <span><b>Class:</b> ${s.Class}</span>
     <span><b>Exam:</b> ${m.Exam_Name}</span>
   `;
   document.getElementById("rcSummary").innerHTML = `
     <span>Total: ${totalObt} / ${maxTotal}</span>
     <span>Percentage: ${pct}% (${getGrade(pct)})</span>
-    <span>Remark: ${m.Teacher_Remark || "Good"}</span>
+    <span>Remark: ${m.Teacher_Remark}</span>
   `;
 }
 
 function renderNotesAndNotices() {
   const notesDiv = document.getElementById("notesList");
-  notesDiv.innerHTML = (currentData.notes && currentData.notes.length)
+  notesDiv.innerHTML = currentData.notes.length
     ? currentData.notes.map(n => `
         <div class="note-item">
-          <div>
-            <strong>${n.Subject}: ${n.Title}</strong><br/>
-            <small style="color:#6b7280;">Date: ${n.Date} • Class: ${n.Class}</small>
-          </div>
-          <a href="${n.Drive_Or_File_Link}" target="_blank">Download</a>
+          <div><strong>${n.Subject}: ${n.Title}</strong><br/><small>${n.Date}</small></div>
+          <a href="${n.Drive_Or_File_Link}" target="_blank">Open Note</a>
         </div>`).join("")
-    : "<p class='sub-text'>Aapki class ke liye abhi koi notes nahi hain.</p>";
+    : "<p>Abhi koi notes nahi hain.</p>";
 
-  const noticesHtml = (currentData.notices && currentData.notices.length)
+  const noticesDiv = document.getElementById("noticesList");
+  noticesDiv.innerHTML = currentData.notices.length
     ? currentData.notices.map(nt => `
-        <div class="note-item" style="display:block;">
-          <strong>${nt.Title}</strong>
-          <p style="font-size:0.85rem;margin:5px 0;color:#374151;">${nt.Message}</p>
-          <small style="color:#6b7280;">Date: ${nt.Date}</small>
+        <div class="note-item">
+          <div><strong>${nt.Title}</strong><p style="font-size:0.85rem;margin-top:4px;">${nt.Message}</p><small>${nt.Date}</small></div>
         </div>`).join("")
-    : "<p class='sub-text'>Koi naya notice nahi hai.</p>";
-
-  document.getElementById("noticesList").innerHTML = noticesHtml;
-  document.getElementById("homeNoticePreview").innerHTML = (currentData.notices && currentData.notices.length)
-    ? `<div class="note-item" style="display:block;"><strong>${currentData.notices[0].Title}</strong><p style="font-size:0.84rem;margin-top:4px;">${currentData.notices[0].Message}</p></div>`
-    : "<p class='sub-text'>Koi naya notice nahi hai.</p>";
+    : "<p>Koi naya notice nahi hai.</p>";
 }
 
 async function submitAdminData(e, action) {
@@ -336,61 +245,6 @@ async function submitAdminData(e, action) {
   payload.action = action;
 
   const res = await apiCall(payload);
-  alert(res.message || "Saved!");
+  alert(res.message || "Done");
   if (res.status === "success") e.target.reset();
-}
-
-async function loadFeeRequests(btn) {
-  showAdmSection("adm-requests", btn);
-  const res = await apiCall({ action: "getFeeRequests" });
-  const tbody = document.getElementById("feeRequestsBody");
-  if (res.status === "success" && res.requests.length) {
-    tbody.innerHTML = res.requests.map(r => `
-      <tr>
-        <td>${r.Date}</td>
-        <td>${r.Student_Name} (${r.Scholar_No})</td>
-        <td>₹${r.Amount}</td>
-        <td>${r.UTR_Number}</td>
-        <td>
-          ${r.Status === "Approved"
-            ? `<span style="color:#059669;font-weight:700;">Approved</span>`
-            : `<button class="btn-sm" onclick="approveOnlineReq('${r.Request_ID}')">Verify & Approve</button>`}
-        </td>
-      </tr>
-    `).join("");
-  } else {
-    tbody.innerHTML = `<tr><td colspan="5">Koi online payment request nahi hai.</td></tr>`;
-  }
-}
-
-async function approveOnlineReq(reqId) {
-  if (!confirm("Kya aapne bank/UPI me payment check kar li hai?")) return;
-  const res = await apiCall({ action: "approveFeeRequest", requestId: reqId });
-  alert(res.message);
-  if (res.status === "success") {
-    loadFeeRequests(document.querySelector(".pill.active"));
-  }
-}
-
-async function loadAllStudents(btn) {
-  showAdmSection("adm-list", btn);
-  const res = await apiCall({ action: "getAllStudents" });
-  const tbody = document.getElementById("allStudentsBody");
-  if (res.status === "success" && res.students.length) {
-    tbody.innerHTML = res.students.map(s => {
-      const due = Number(s.Total_Fee || 0) - Number(s.Paid_Fee || 0);
-      return `
-        <tr>
-          <td>${s.Scholar_No}</td>
-          <td>${s.Student_Name}</td>
-          <td>${s.Class}</td>
-          <td>${s.Mobile}</td>
-          <td>₹${s.Total_Fee}</td>
-          <td style="color:#059669;">₹${s.Paid_Fee}</td>
-          <td style="color:#dc2626;font-weight:600;">₹${due}</td>
-        </tr>`;
-    }).join("");
-  } else {
-    tbody.innerHTML = `<tr><td colspan="7">Koi student record nahi mila.</td></tr>`;
-  }
 }
